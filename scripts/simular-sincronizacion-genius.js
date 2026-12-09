@@ -44,6 +44,7 @@ function productSummary(product) {
     moneda: product.moneda,
     propietario: product.propietario,
     stock: product.stock,
+    activo: product.activo,
     imagenes: Array.isArray(product.imagenes) ? product.imagenes.length : 0,
     presenteEnUltimaPlanilla: product.sincronizacionGenius?.presenteEnUltimaPlanilla
   };
@@ -90,7 +91,7 @@ async function run() {
 
   const [products, categories] = await Promise.all([
     Producto.find({})
-      .select('_id categoria marca modelo precioBase precioGenius moneda propietario stock imagenes tipoComercializacion catalogo sincronizacionGenius')
+      .select('_id categoria marca modelo precioBase precioGenius moneda propietario stock activo imagenes tipoComercializacion catalogo sincronizacionGenius')
       .populate('categoria', 'nombre')
       .lean(),
     Categoria.find({}).select('_id nombre activa').lean()

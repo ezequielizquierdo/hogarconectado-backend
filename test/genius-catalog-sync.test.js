@@ -69,18 +69,23 @@ test('usa categorías existentes del criterio de Hogar Conectado', () => {
   assert.equal(canonicalCategory('Producto Especial'), 'Producto Especial');
 });
 
-test('excluye productos reparados o con embalaje abierto sin tratarlos como inválidos', () => {
+test('excluye productos reparados, dañados o de exhibición sin tratarlos como inválidos', () => {
   const rows = [
     { PRODUCTO: 'Heladera', MARCA: 'Marca', MODELO: 'OK', PRECIO: 100, STOCK: 1, DETALLE: 'No frost' },
     { PRODUCTO: 'Heladera', MARCA: 'Marca', MODELO: 'R1', PRECIO: 90, STOCK: 1, DETALLE: 'REPARADA' },
     { PRODUCTO: 'Heladera', MARCA: 'Marca', MODELO: 'R2', PRECIO: 80, STOCK: 1, DETALLE: 'EMBALAJE ABIERTO' },
     { PRODUCTO: 'Heladera', MARCA: 'Marca', MODELO: 'R3', PRECIO: 70, STOCK: 1, DETALLE: 'Full open box' },
-    { PRODUCTO: 'Heladera', MARCA: 'Marca', MODELO: 'R4', PRECIO: null, STOCK: 1, DETALLE: 'CAJA ABIERTA' }
+    { PRODUCTO: 'Heladera', MARCA: 'Marca', MODELO: 'R4', PRECIO: null, STOCK: 1, DETALLE: 'CAJA ABIERTA' },
+    { PRODUCTO: 'Heladera', MARCA: 'Marca', MODELO: 'R5', PRECIO: 60, STOCK: 1, DETALLE: 'Producto (PANTALLA ROTA)' },
+    { PRODUCTO: 'Heladera', MARCA: 'Marca', MODELO: 'R6', PRECIO: 50, STOCK: 1, DETALLE: 'Producto (EXHIBICIÓN)' },
+    { PRODUCTO: 'Heladera', MARCA: 'Marca', MODELO: 'R7', PRECIO: 40, STOCK: 1, DETALLE: 'Producto (PEQUEÑO GOLPE)' },
+    { PRODUCTO: 'Heladera', MARCA: 'Marca', MODELO: 'R8', PRECIO: 30, STOCK: 1, DETALLE: 'Producto (DETALLES ESTÉTICOS)' },
+    { PRODUCTO: 'Heladera', MARCA: 'Marca', MODELO: 'R9', PRECIO: 20, STOCK: 1, DETALLE: 'Producto (CAJA ROTA)' }
   ];
   const plan = buildGeniusSyncPlan(rows, [], [{ nombre: 'Heladeras' }]);
 
   assert.equal(plan.summary.validRows, 1);
-  assert.equal(plan.summary.excludedByCondition, 4);
+  assert.equal(plan.summary.excludedByCondition, 9);
   assert.equal(plan.summary.excludedByCurrency, 0);
   assert.equal(plan.summary.invalidRows, 0);
   assert.equal(plan.creates[0].modelo, 'OK');
@@ -156,6 +161,21 @@ test('una actualización Genius no reemplaza imágenes ni campos comerciales pro
   assert.deepEqual(update.nuevoIngreso, { activo: false });
 });
 
+test('una actualización Genius conserva retirado un producto inactivo', () => {
+  const synchronizedAt = new Date('2026-12-09T12:00:00.000Z');
+  const source = normalizeGeniusRow({
+    PRODUCTO: 'Heladera', MARCA: 'Marca', MODELO: 'RETIRADO', PRECIO: 200000,
+    STOCK: 2, DETALLE: 'Descripción actualizada'
+  }, 8);
+  const update = buildGeniusUpdateSet(source, 'category-id', synchronizedAt, {
+    activo: false,
+    stock: { cantidad: 0, disponible: false }
+  });
+
+  assert.equal(update.activo, false);
+  assert.deepEqual(update.nuevoIngreso, { activo: false });
+});
+
 test('señala como nuevo ingreso una reposición y no un producto que ya estaba disponible', () => {
   const synchronizedAt = new Date('2026-11-20T12:00:00.000Z');
   const source = { stock: { cantidad: 3, disponible: true } };
@@ -166,6 +186,10 @@ test('señala como nuevo ingreso una reposición y no un producto que ya estaba 
   );
   assert.deepEqual(
     buildNewArrivalMarker(source, { stock: { cantidad: 1, disponible: true } }, synchronizedAt),
+    { activo: false }
+  );
+  assert.deepEqual(
+    buildNewArrivalMarker(source, { activo: false, stock: { cantidad: 0, disponible: false } }, synchronizedAt),
     { activo: false }
   );
   assert.deepEqual(
@@ -187,6 +211,23 @@ test('resume cuántas altas disponibles y reposiciones recibirán la referencia 
   assert.equal(plan.summary.newAvailableProducts, 1);
   assert.equal(plan.summary.restockedProducts, 1);
   assert.equal(plan.summary.newArrivalMarkers, 2);
+});
+
+test('no cuenta como reposición nueva un producto retirado manualmente', () => {
+  const plan = buildGeniusSyncPlan([
+    { PRODUCTO: 'Heladera', MARCA: 'Marca', MODELO: 'RETIRADO', PRECIO: 100, STOCK: 2 }
+  ], [
+    {
+      _id: 'retirado',
+      marca: 'Marca',
+      modelo: 'RETIRADO',
+      activo: false,
+      stock: { cantidad: 0, disponible: false }
+    }
+  ]);
+
+  assert.equal(plan.summary.restockedProducts, 0);
+  assert.equal(plan.summary.newArrivalMarkers, 0);
 });
 
 test('marca productos ausentes sin desactivarlos y conserva la primera fecha', () => {

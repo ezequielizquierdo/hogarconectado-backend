@@ -1,9 +1,22 @@
 const DEFAULT_MARGIN_PERCENTAGE = 10;
 const EXCLUDED_CONDITION_PATTERNS = [
   { reason: 'Producto reparado', pattern: /\breparad[oa]s?\b/i },
+  { reason: 'Producto reparado', pattern: /\brep\.(?:\s|$|\))/i },
   { reason: 'Producto sin caja', pattern: /\bsin\s+caja\b/i },
+  { reason: 'Producto sin empaque', pattern: /\bsin\s+empaque\b/i },
+  { reason: 'Producto sin embalaje', pattern: /\bsin\s+embalaje\b/i },
   { reason: 'Embalaje abierto', pattern: /\bembalaje\s+abiert[oa]\b/i },
+  { reason: 'Embalaje dañado', pattern: /\bembalaje\s+(?:rot[oa]|defectuos[oa])\b/i },
   { reason: 'Caja abierta', pattern: /\bcaja\s+abiert[oa]\b/i },
+  { reason: 'Caja dañada', pattern: /\bcaja\s+(?:rot[oa]|dañad[oa]|en\s+mal\s+estado|con\s+detalles)\b/i },
+  { reason: 'Producto de exhibición', pattern: /\bexhibici[oó]n\b/i },
+  { reason: 'Producto golpeado', pattern: /\bgolpe(?:ad[oa])?s?\b|\bgolpecitos?\b/i },
+  { reason: 'Componente roto', pattern: /\b(?:pantalla|vidrio|perilla|campana|filtro)\s+(?:rot[oa]|partid[oa])\b/i },
+  { reason: 'Detalle estético', pattern: /\bdetalles?\s+est[eé]ticos?\b|\bpequeñ[oa]s?\s+detalles?\b/i },
+  { reason: 'Daño estético', pattern: /\brayitas?\b|\braspad[oa]s?\b|\bpintura\s+saltada\b|\bpanel\s+despegado\b/i },
+  { reason: 'Producto no publicable', pattern: /\bno\s+(?:subir|vender)\s+(?:a\s+)?ml\b/i },
+  { reason: 'Producto pendiente de revisión', pattern: /\besperando\s+respuesta\b/i },
+  { reason: 'Falla funcional', pattern: /\b(?:tapa\s+de\s+abajo\s+)?no\s+cierra\b|\bmal\s+la\s+perilla\b|\bcambiaron\s+la\s+puerta\b/i },
   { reason: 'Open box', pattern: /\bopen\s*box\b/i }
 ];
 
@@ -319,6 +332,10 @@ function hasAvailableStock(stock) {
 function buildNewArrivalMarker(source, current, synchronizedAt) {
   if (!hasAvailableStock(source?.stock)) return { activo: false };
 
+  // Un producto retirado manualmente no debe reaparecer ni recibir la insignia
+  // de nuevo ingreso por una actualización posterior de la planilla.
+  if (current?.activo === false) return { activo: false };
+
   if (!current) {
     return { activo: true, tipo: 'alta', detectadoEn: synchronizedAt };
   }
@@ -365,7 +382,7 @@ function buildGeniusUpdateSet(source, categoryId, synchronizedAt, current) {
     stock: source.stock,
     nuevoIngreso: buildNewArrivalMarker(source, current, synchronizedAt),
     sincronizacionGenius: buildSynchronizationMetadata(source, synchronizedAt),
-    activo: true
+    activo: current?.activo === false ? false : true
   };
 
   if (source.descripcion) update.descripcion = source.descripcion;
@@ -432,7 +449,9 @@ function buildGeniusSyncPlan(rows, existingProducts = [], existingCategories = [
     .sort((left, right) => left.localeCompare(right, 'es'));
   const availableCreates = creates.filter(source => hasAvailableStock(source.stock));
   const restockedProducts = updates.filter(({ source, current }) => (
-    hasAvailableStock(source.stock) && !hasAvailableStock(current.stock)
+    current?.activo !== false
+    && hasAvailableStock(source.stock)
+    && !hasAvailableStock(current.stock)
   ));
 
   return {
